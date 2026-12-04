@@ -19,6 +19,8 @@ function split(s){let out=[],i=0;while(i<s.length){let e=Math.min(i+1800,s.lengt
 function prepare(s){let rows=office.length&&s===snapshot?office.map((x,i)=>({text:x.text,idx:i,sep:i<office.length-1?'\n':''})):s.split(/(\n+)/).filter(Boolean).map(x=>({text:x,idx:null,sep:''}));let g=[],pack=[],size=0,id=0,refs=false;for(let r of rows){if(/^\s*(references|bibliography|reference list|works cited|βιβλιογραφία|πηγές)\s*:?\s*$/i.test(r.text))refs=true;let slices=split(r.text);slices.forEach((text,i)=>{if(pack.length&&(size+text.length>5500||pack.length>=20)){g.push(pack);pack=[];size=0;}pack.push({id:id++,text,idx:r.idx,sep:i===slices.length-1?r.sep:'',skip:refs||!text.trim()||text.trim().split(/\s+/).length<4});size+=text.length;});}if(pack.length)g.push(pack);return g;}
 const marks=s=>(s.match(/\d+(?:[.,]\d+)*%?|\[[0-9,; –-]+\]|\([^()\n]{0,130}\b(?:19|20)\d{2}[a-z]?[^()\n]{0,70}\)/g)||[]).sort().join('|');
 let engine=null,engineId='',loading=null;
+const localMode=location.hostname==='127.0.0.1'&&location.port==='8777';
+if(localMode){$('localModel').closest('div').hidden=true;$('config').textContent='NOUS / Ollama · local connection';fetch('/local-status').then(r=>r.json()).then(j=>{$('config').textContent='NOUS / Ollama · '+j.model+' · '+(j.ready?'έτοιμο':'εκκίνησε το Ollama και έλεγξε το μοντέλο');}).catch(()=>{$('config').textContent='Τοπικό NOUS μη διαθέσιμο';});}
 async function getEngine(signal){
 if(!navigator.gpu)throw Error('Απαιτείται WebGPU. Άνοιξε σε ενημερωμένο Chrome ή Edge με ενεργή επιτάχυνση υλικού.');
 let id=$('localModel').value;
@@ -32,7 +34,9 @@ engineId=id;
 if(signal.aborted)throw new DOMException('Stopped','AbortError');
 return engine;}
 async function api(body,signal){
-const e=await getEngine(signal),items=[];
+const items=[];
+if(localMode){for(const item of body.items){if(signal.aborted)throw new DOMException('Stopped','AbortError');status('NOUS · ομάδα '+(cursor+1)+'/'+groups.length+' · απόσπασμα '+(items.length+1)+'/'+body.items.length);const r=await fetch('/local-rewrite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:item.text,style:body.style}),signal});const j=await r.json();if(!r.ok||!j.text)throw Error(j.error||'NOUS unavailable');items.push({id:item.id,text:j.text+(item.text.endsWith(' ')&&!j.text.endsWith(' ')?' ':'')});}return {items};}
+const e=await getEngine(signal);
 const mode={academic:'academic',natural:'natural and fluent',professional:'professional',simple:'clear and simple',proofread:'grammar and punctuation correction only'}[body.style]||'academic';
 for(const item of body.items){
 if(signal.aborted)throw new DOMException('Stopped','AbortError');
