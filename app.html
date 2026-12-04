@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VERITAS — Έλεγχος ακαδημαϊκής ακεραιότητας</title>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16202c;--mute:#5b6777;--line:#dfe3e8;--acc:#1f5eff;--bad:#c62828;--warn:#b26a00;--ok:#1b7f4b;--hl:#ffe08a;--hlq:#cfe8ff}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:18px 28px;display:flex;align-items:center;gap:14px}
+header h1{font-size:19px;margin:0;letter-spacing:.3px}header span{color:var(--mute);font-size:13px}
+.logo{width:30px;height:30px;border-radius:7px;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:700}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 60px}
+.tabs{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:var(--card);padding:9px 16px;border-radius:8px;cursor:pointer;font:inherit;color:var(--mute)}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 10px}.mute{color:var(--mute);font-size:13px}
+textarea{width:100%;min-height:200px;border:1px solid var(--line);border-radius:8px;padding:10px;font:14px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:860px){.row{grid-template-columns:1fr}}
+.btn{background:var(--acc);color:#fff;border:0;padding:10px 18px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.src{border:1px dashed var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+.src input[type=text]{width:100%;border:1px solid var(--line);border-radius:6px;padding:7px;margin-bottom:6px;font:inherit}
+.src textarea{min-height:110px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--bg);border-radius:10px;padding:12px}.kpi b{display:block;font-size:24px}.kpi small{color:var(--mute)}
+.doc{white-space:pre-wrap;font:14px/1.7 Georgia,serif;max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:14px}
+mark{background:var(--hl);border-radius:2px}mark.q{background:var(--hlq)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mute);font-weight:600}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+.p-ok{background:#e3f4ea;color:var(--ok)}.p-bad{background:#fde7e7;color:var(--bad)}.p-warn{background:#fff1dc;color:var(--warn)}
+.notice{background:#fff8e6;border:1px solid #f1d79b;border-radius:10px;padding:12px 14px;font-size:14px;margin-bottom:14px}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.hide{display:none}label.file{display:inline-block;cursor:pointer;color:var(--acc);font-size:13px;margin-left:8px}
+</style>
+</head>
+<body>
+<header><div class="logo">V</div><div><h1>VERITAS</h1><span>Έλεγχος ομοιότητας με πηγές · παραπομπών Harvard · στυλ γραφής</span></div></header>
+<main>
+<div class="card">
+  <h2>1. Το κείμενό σου <label class="file">⬆ .docx / .pdf / .txt<input type="file" id="docFile" hidden accept=".docx,.pdf,.txt"></label></h2>
+  <textarea id="doc" placeholder="Επικόλλησε εδώ την εργασία σου (μαζί με τη βιβλιογραφία)…"></textarea>
+</div>
+
+<div class="tabs">
+  <button data-t="plag" class="on">Ομοιότητα με πηγές</button>
+  <button data-t="cite">Παραπομπές</button>
+  <button data-t="style">Στυλ γραφής</button>
+</div>
+
+<section id="t-plag">
+  <div class="card">
+    <h2>2. Πηγές για σύγκριση</h2>
+    <p class="mute">Πρόσθεσε τα κείμενα που διάβασες (άρθρα, βιβλία, ιστοσελίδες). Ο έλεγχος βρίσκει κοινές ακολουθίες λέξεων. Δεν ψάχνει στο διαδίκτυο, συγκρίνει μόνο με ό,τι δώσεις εδώ.</p>
+    <div id="sources"></div>
+    <button class="btn ghost" id="addSrc">+ Πηγή</button>
+    <label class="mute" style="margin-left:14px">Μήκος ταύτισης: <select id="ngram"><option>5</option><option selected>7</option><option>10</option></select> λέξεις</label>
+  </div>
+  <button class="btn" id="runPlag">Έλεγχος ομοιότητας</button>
+  <div id="plagOut" class="hide" style="margin-top:16px"></div>
+</section>
+
+<section id="t-cite" class="hide">
+  <button class="btn" id="runCite">Έλεγχος παραπομπών</button>
+  <div id="citeOut" class="hide" style="margin-top:16px"></div>
+</section>
+
+<section id="t-style" class="hide">
+  <div class="notice"><b>Σημαντικό:</b> αυτοί οι δείκτες <u>δεν</u> αποδεικνύουν αν ένα κείμενο γράφτηκε από άνθρωπο ή από AI. Κανένα εργαλείο δεν το κάνει αξιόπιστα, ούτε τα εμπορικά. Χρησιμοποίησέ τους για να βελτιώσεις τη γραφή σου (ποικιλία, επαναλήψεις, πυκνότητα), όχι ως ετυμηγορία.</div>
+  <button class="btn" id="runStyle">Ανάλυση στυλ</button>
+  <div id="styleOut" class="hide" style="margin-top:16px"></div>
+</section>
+</main>
+
+<script>
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+const $=s=>document.querySelector(s);
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+async function readFile(f){
+  const n=f.name.toLowerCase(), buf=await f.arrayBuffer();
+  if(n.endsWith('.docx')) return (await mammoth.extractRawText({arrayBuffer:buf})).value;
+  if(n.endsWith('.pdf')){const pdf=await pdfjsLib.getDocument({data:buf}).promise;let t='';
+    for(let i=1;i<=pdf.numPages;i++){const c=await (await pdf.getPage(i)).getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n\n';}return t;}
+  return new TextDecoder().decode(buf);
+}
+$('#docFile').onchange=async e=>{if(e.target.files[0])$('#doc').value=await readFile(e.target.files[0]);};
+
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  ['plag','cite','style'].forEach(t=>$('#t-'+t).classList.toggle('hide',t!==b.dataset.t));
+});
+
+let srcN=0;
+function addSource(){const i=++srcN,d=document.createElement('div');d.className='src';
+  d.innerHTML=`<input type="text" placeholder="Όνομα πηγής (π.χ. Slack et al. 2022)" value="Πηγή ${i}"><textarea placeholder="Επικόλλησε κείμενο πηγής…"></textarea>
+  <label class="file">⬆ αρχείο<input type="file" hidden accept=".docx,.pdf,.txt"></label> <a href="#" class="mute rm">αφαίρεση</a>`;
+  d.querySelector('input[type=file]').onchange=async e=>{const f=e.target.files[0];if(!f)return;d.querySelector('textarea').value=await readFile(f);d.querySelector('input[type=text]').value=f.name;};
+  d.querySelector('.rm').onclick=e=>{e.preventDefault();d.remove();};
+  $('#sources').appendChild(d);}
+$('#addSrc').onclick=addSource;addSource();
+
+/* ---------- tokenisation keeping char offsets ---------- */
+function tokens(text){const re=/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu,out=[];let m;
+  while((m=re.exec(text)))out.push({w:m[0].toLowerCase().normalize('NFD').replace(/\p{M}/gu,''),s:m.index,e:m.index+m[0].length});return out;}
+function quoteRanges(text){const r=[],re=/["“”«»]([^"“”«»]{3,})["“”«»]/g;let m;while((m=re.exec(text)))r.push([m.index,m.index+m[0].length]);return r;}
+
+$('#runPlag').onclick=()=>{
+  const text=$('#doc').value;if(!text.trim())return alert('Βάλε πρώτα το κείμενό σου.');
+  const body=text.split(/\n\s*(references|reference list|bibliography|βιβλιογραφία)\s*\n/i)[0];
+  const n=+$('#ngram').value, dt=tokens(body);
+  const srcs=[...document.querySelectorAll('.src')].map(d=>({name:d.querySelector('input[type=text]').value,text:d.querySelector('textarea').value})).filter(s=>s.text.trim());
+  if(!srcs.length)return alert('Πρόσθεσε τουλάχιστον μία πηγή.');
+  const covered=new Array(dt.length).fill(-1), perSrc=srcs.map(()=>0);
+  srcs.forEach((s,si)=>{const st=tokens(s.text),set=new Set();
+    for(let i=0;i+n<=st.length;i++)set.add(st.slice(i,i+n).map(t=>t.w).join(' '));
+    for(let i=0;i+n<=dt.length;i++){if(set.has(dt.slice(i,i+n).map(t=>t.w).join(' '))){for(let k=i;k<i+n;k++){if(covered[k]===-1)covered[k]=si;}}}
+  });
+  covered.forEach(c=>{if(c>=0)perSrc[c]++;});
+  const qr=quoteRanges(body),inQ=t=>qr.some(([a,b])=>t.s>=a&&t.e<=b);
+  // build spans
+  const spans=[];let cur=null;
+  dt.forEach((t,i)=>{if(covered[i]>=0){if(cur&&cur.src===covered[i]&&i===cur.last+1){cur.e=t.e;cur.last=i;cur.n++;cur.q=cur.q&&inQ(t);}else{cur={s:t.s,e:t.e,src:covered[i],last:i,n:1,q:inQ(t)};spans.push(cur);}}});
+  let html='',pos=0;spans.forEach(sp=>{html+=esc(body.slice(pos,sp.s))+`<mark class="${sp.q?'q':''}" title="${esc(srcs[sp.src].name)}">${esc(body.slice(sp.s,sp.e))}</mark>`;pos=sp.e;});html+=esc(body.slice(pos));
+  const tot=covered.filter(c=>c>=0).length, unq=spans.filter(s=>!s.q).reduce((a,s)=>a+s.n,0), pct=x=>(dt.length?100*x/dt.length:0).toFixed(1);
+  $('#plagOut').innerHTML=`<div class="card"><div class="kpis">
+   <div class="kpi"><b>${pct(tot)}%</b><small>λέξεις που ταυτίζονται με πηγές</small></div>
+   <div class="kpi"><b style="color:${unq/dt.length>.05?'var(--bad)':'var(--ok)'}">${pct(unq)}%</b><small>ταυτίσεις χωρίς εισαγωγικά</small></div>
+   <div class="kpi"><b>${spans.length}</b><small>τμήματα που ταυτίζονται</small></div>
+   <div class="kpi"><b>${dt.length}</b><small>λέξεις κειμένου (χωρίς βιβλιογραφία)</small></div></div>
+   <table><tr><th>Πηγή</th><th>Μερίδιο</th><th></th></tr>${srcs.map((s,i)=>`<tr><td>${esc(s.name)}</td><td>${pct(perSrc[i])}%</td><td style="width:40%"><div class="bar"><i style="width:${Math.min(100,pct(perSrc[i])*3)}%"></i></div></td></tr>`).join('')}</table></div>
+   <div class="card"><h2>Κείμενο με επισημάνσεις</h2><p class="mute"><mark>κίτρινο</mark> = ταύτιση χωρίς εισαγωγικά (χρειάζεται παράφραση ή εισαγωγικά με παραπομπή) · <mark class="q">μπλε</mark> = μέσα σε εισαγωγικά</p><div class="doc">${html}</div></div>
+   <div class="card"><h2>Μεγαλύτερες ταυτίσεις χωρίς εισαγωγικά</h2><table><tr><th>Απόσπασμα</th><th>Πηγή</th><th>Λέξεις</th></tr>${spans.filter(s=>!s.q).sort((a,b)=>b.n-a.n).slice(0,15).map(s=>`<tr><td>${esc(body.slice(s.s,s.e))}</td><td>${esc(srcs[s.src].name)}</td><td>${s.n}</td></tr>`).join('')||'<tr><td colspan=3 class="mute">Καμία.</td></tr>'}</table></div>`;
+  $('#plagOut').classList.remove('hide');
+};
+
+/* ---------- Harvard citations ---------- */
+$('#runCite').onclick=()=>{
+  const text=$('#doc').value;if(!text.trim())return alert('Βάλε πρώτα το κείμενό σου.');
+  const parts=text.split(/\n\s*(references|reference list|bibliography|βιβλιογραφία)\s*\n/i);
+  if(parts.length<3){$('#citeOut').innerHTML='<div class="card">Δεν βρέθηκε ενότητα «References» / «Βιβλιογραφία».</div>';$('#citeOut').classList.remove('hide');return;}
+  const body=parts[0], refText=parts.slice(2).join('\n');
+  const SUR="(?:(?:van|von|de|der|du|la)\\s)?[A-ZÀ-ÖØ-ÞΑ-Ω][\\p{L}'’\\-]+";
+  const YR="(?:19|20)\\d{2}[a-z]?";
+  const cites=new Map(),add=(a,y,raw)=>{const k=norm(a)+'|'+y;if(!cites.has(k))cites.set(k,{a,y,raw,count:0});cites.get(k).count++;};
+  const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+  // parenthetical: (Kimes, 1989; Slack, Brandon-Jones and Burgess, 2022)
+  for(const m of body.matchAll(/\(([^()]*?(?:19|20)\d{2}[a-z]?[^()]*?)\)/g)){
+    m[1].split(';').forEach(seg=>{const mm=seg.match(new RegExp(`(${SUR})[^;]*?,\\s*(${YR}(?:\\s*,\\s*${YR})*)`,'u'));
+      if(mm)mm[2].split(/\s*,\s*/).forEach(y=>add(mm[1],y,seg.trim()));});}
+  // narrative: Kimes (1989), Parasuraman, Zeithaml and Berry (1985, 1988), Tax et al. (1998)
+  for(const m of body.matchAll(new RegExp(`(${SUR})(?:(?:,\\s*${SUR})*\\s(?:and|&)\\s${SUR}|\\set al\\.)?\\s\\((${YR}(?:\\s*,\\s*${YR})*)[^)]*\\)`,'gu'))){
+    if(/^(In|The|A|An|See|However|Table|Figure|Section)$/.test(m[1]))continue;m[2].split(/\s*,\s*/).forEach(y=>add(m[1],y,m[0]));}
+  // references
+  const refs=refText.split(/\n+/).map(s=>s.trim()).filter(s=>s.length>15&&/(19|20)\d{2}/.test(s)).map(s=>{
+    const a=(s.match(new RegExp('^'+SUR,'u'))||[''])[0], y=(s.match(new RegExp('\\(('+YR+')\\)'))||s.match(new RegExp('('+YR+')'))||[,''])[1];
+    return {a,y,s,used:false};});
+  const rows=[...cites.values()].map(c=>{const r=refs.find(r=>norm(r.a)===norm(c.a)&&r.y===c.y)||refs.find(r=>norm(r.a)===norm(c.a)&&r.y.slice(0,4)===c.y.slice(0,4));if(r)r.used=true;return {...c,ok:!!r,near:!r&&refs.some(r=>norm(r.a)===norm(c.a))};});
+  const missing=rows.filter(r=>!r.ok), orphan=refs.filter(r=>!r.used);
+  const yrs=refs.map(r=>+r.y.slice(0,4)).filter(Boolean),old=yrs.filter(y=>y<new Date().getFullYear()-15).length;
+  const sorted=refs.every((r,i)=>!i||norm(refs[i-1].a)<=norm(r.a)||refs[i-1].a.startsWith(r.a.split(' ')[0]));
+  $('#citeOut').innerHTML=`<div class="card"><div class="kpis">
+    <div class="kpi"><b>${rows.length}</b><small>διαφορετικές παραπομπές στο κείμενο</small></div>
+    <div class="kpi"><b>${refs.length}</b><small>εγγραφές βιβλιογραφίας</small></div>
+    <div class="kpi"><b style="color:${missing.length?'var(--bad)':'var(--ok)'}">${missing.length}</b><small>παραπομπές χωρίς εγγραφή</small></div>
+    <div class="kpi"><b style="color:${orphan.length?'var(--warn)':'var(--ok)'}">${orphan.length}</b><small>εγγραφές που δεν παραπέμπονται</small></div>
+    <div class="kpi"><b>${refs.length?Math.round(100*old/refs.length):0}%</b><small>πηγές >15 ετών</small></div>
+    <div class="kpi"><b>${sorted?'✓':'✗'}</b><small>αλφαβητική σειρά</small></div></div></div>
+   <div class="card"><h2>Παραπομπές στο κείμενο</h2><table><tr><th>Συγγραφέας</th><th>Έτος</th><th>Φορές</th><th>Κατάσταση</th></tr>
+   ${rows.sort((a,b)=>a.ok-b.ok).map(r=>`<tr><td>${esc(r.a)}</td><td>${r.y}</td><td>${r.count}</td><td>${r.ok?'<span class="pill p-ok">υπάρχει</span>':r.near?'<span class="pill p-warn">διαφορά έτους</span>':'<span class="pill p-bad">λείπει από βιβλιογραφία</span>'}</td></tr>`).join('')}</table></div>
+   <div class="card"><h2>Εγγραφές βιβλιογραφίας χωρίς παραπομπή</h2><table>${orphan.map(r=>`<tr><td>${esc(r.s)}</td></tr>`).join('')||'<tr><td class="mute">Καμία, όλες χρησιμοποιούνται.</td></tr>'}</table>
+   <p class="mute">Ο έλεγχος βασίζεται σε μοτίβα Harvard (Επώνυμο, Έτος). Έλεγξε με το μάτι τις οριακές περιπτώσεις (οργανισμοί ως συγγραφείς, et al., ελληνικά ονόματα).</p></div>`;
+  $('#citeOut').classList.remove('hide');
+};
+
+/* ---------- style ---------- */
+$('#runStyle').onclick=()=>{
+  const text=$('#doc').value.split(/\n\s*(references|reference list|bibliography|βιβλιογραφία)\s*\n/i)[0];if(!text.trim())return alert('Βάλε πρώτα το κείμενό σου.');
+  const sents=text.replace(/\s+/g,' ').match(/[^.!?;]+[.!?;]+/g)||[];const lens=sents.map(s=>tokens(s).length).filter(x=>x>2);
+  const mean=lens.reduce((a,b)=>a+b,0)/lens.length,sd=Math.sqrt(lens.reduce((a,b)=>a+(b-mean)**2,0)/lens.length),cv=sd/mean;
+  const words=tokens(text).map(t=>t.w),uniq=new Set(words.slice(0,1000)).size/Math.min(1000,words.length);
+  const paras=text.split(/\n\s*\n|\n/).map(p=>tokens(p).length).filter(x=>x>25);
+  const pm=paras.reduce((a,b)=>a+b,0)/paras.length,psd=Math.sqrt(paras.reduce((a,b)=>a+(b-pm)**2,0)/paras.length);
+  const stock=['furthermore','moreover','additionally','in conclusion','it is important to note','plays a crucial role','delve','tapestry','landscape','robust','leverage','seamless','pivotal','nuanced','holistic','in today\'s','navigate','foster','underscore','therefore','however','consequently','accordingly','particularly','not merely','rather than'];
+  const lt=text.toLowerCase(),hits=stock.map(w=>({w,c:(lt.match(new RegExp('\\b'+w.replace(/'/g,"'")+'\\b','g'))||[]).length})).filter(x=>x.c).sort((a,b)=>b.c-a.c);
+  const tri=new Map();for(let i=0;i+3<=words.length;i++){const k=words.slice(i,i+3).join(' ');tri.set(k,(tri.get(k)||0)+1);}
+  const rep=[...tri].filter(([k,c])=>c>=3&&!/^(of the|in the|to the|and the|the|a|of|to|in)\b.*\b(the|a|of|and)$/.test(k)).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  const pill=(v,lo,hi)=>v<lo?'<span class="pill p-warn">χαμηλό</span>':v>hi?'<span class="pill p-warn">υψηλό</span>':'<span class="pill p-ok">ok</span>';
+  const hist=Array(8).fill(0);lens.forEach(l=>hist[Math.min(7,Math.floor(l/6))]++);const hm=Math.max(...hist);
+  $('#styleOut').innerHTML=`<div class="card"><table><tr><th>Δείκτης</th><th>Τιμή</th><th></th><th>Τι σημαίνει</th></tr>
+   <tr><td>Μέσο μήκος πρότασης</td><td>${mean.toFixed(1)} λέξεις</td><td>${pill(mean,12,28)}</td><td class="mute">Πολύ μεγάλες προτάσεις κουράζουν τον αναγνώστη.</td></tr>
+   <tr><td>Ποικιλία μήκους προτάσεων (CV)</td><td>${cv.toFixed(2)}</td><td>${pill(cv,.35,2)}</td><td class="mute">Χαμηλή τιμή: οι προτάσεις έχουν όλες περίπου το ίδιο μήκος και ο ρυθμός γίνεται μονότονος.</td></tr>
+   <tr><td>Ποικιλία παραγράφων (CV)</td><td>${(psd/pm).toFixed(2)}</td><td>${pill(psd/pm,.15,2)}</td><td class="mute">Παράγραφοι όλες στο ίδιο μέγεθος (${Math.round(pm)} λέξεις κατά μέσο όρο).</td></tr>
+   <tr><td>Λεξιλογική ποικιλία (TTR, 1000 λέξεις)</td><td>${uniq.toFixed(2)}</td><td>${pill(uniq,.38,1)}</td><td class="mute">Πόσες διαφορετικές λέξεις χρησιμοποιείς.</td></tr></table></div>
+   <div class="card"><h2>Κατανομή μήκους προτάσεων</h2><div style="display:flex;align-items:flex-end;gap:6px;height:120px">${hist.map((h,i)=>`<div style="flex:1;text-align:center"><div style="background:var(--acc);height:${100*h/hm}px;border-radius:4px 4px 0 0"></div><small class="mute">${i*6}${i<7?'–'+(i*6+5):'+'}</small></div>`).join('')}</div></div>
+   <div class="row"><div class="card"><h2>Συνδετικές / στερεότυπες λέξεις</h2><table>${hits.map(h=>`<tr><td>${h.w}</td><td>${h.c}</td></tr>`).join('')||'<tr><td class="mute">—</td></tr>'}</table><p class="mute">Δεν είναι λάθος, αλλά αν μια λέξη εμφανίζεται πολλές φορές, άλλαξέ την ή κόψε κάποιες.</p></div>
+   <div class="card"><h2>Επαναλαμβανόμενες φράσεις (3 λέξεων)</h2><table>${rep.map(([k,c])=>`<tr><td>${k}</td><td>${c}</td></tr>`).join('')||'<tr><td class="mute">—</td></tr>'}</table></div></div>`;
+  $('#styleOut').classList.remove('hide');
+};
+</script>
+</body>
+</html>
