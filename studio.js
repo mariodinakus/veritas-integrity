@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',A='http://schemas.openxmlformats.org/drawingml/2006/main';
 let office=[],docs=[],zip=null,ext='',name='veritas',snapshot='',groups=[],done=[],cursor=0,busy=false,abort,style='',notes=[];
 const count=s=>s.length.toLocaleString('el-GR')+' χαρακτήρες / '+(s.trim()?s.trim().split(/\s+/).length:0)+' λέξεις';
-const status=s=>$('status').textContent=s;
+const status=s=>{$('status').textContent=s;if($('uploadDialog')?.open){$('modalStatus').textContent=s;const p=groups.length?Math.round(100*cursor/groups.length):0;$('modalProgress').style.width=p+'%';$('modalPercent').textContent=p+'%';}};
 function refresh(){$('sc').textContent=count($('source').value);$('oc').textContent=count($('out').value);$('original').disabled=busy||!office.length||!groups.length||cursor!==groups.length||$('source').value!==snapshot||$('out').value!==done.join('');}
 function reset(){groups=[];done=[];cursor=0;notes=[];$('resume').disabled=true;$('progress').style.width='0%';$('out').value='';$('scores').textContent='Δεν έχει γίνει έλεγχος.';$('review').textContent='Δεν έχει γίνει επεξεργασία.';}
 $('source').oninput=()=>{reset();refresh();};$('out').oninput=()=>{$('scores').textContent='Το κείμενο άλλαξε — απαιτείται νέος έλεγχος.';refresh();};
@@ -45,7 +45,7 @@ if(item.text.endsWith(' ')&&!t.endsWith(' '))t+=' ';
 items.push({id:item.id,text:t});}
 return {items};}
 function lock(v){busy=v;$('run').disabled=v;$('localModel').disabled=v;$('resume').disabled=v||cursor>=groups.length;$('stop').disabled=!v;$('file').disabled=v;$('source').readOnly=v;$('out').readOnly=v;$('detect').disabled=v;refresh();}
-async function process(){if(busy)return;abort=new AbortController();lock(true);try{while(cursor<groups.length){if(abort.signal.aborted)throw new DOMException('Stopped','AbortError');let g=groups[cursor],active=g.filter(x=>!x.skip),j=active.length?await api({action:'rewrite',style,items:active.map(({id,text})=>({id,text}))},abort.signal):{items:[]};let map=new Map(j.items.map(x=>[x.id,x.text]));if(active.some(p=>!map.get(p.id)))throw Error('Incomplete response');let s=g.map(p=>{let t=p.skip?p.text:map.get(p.id);if(!p.skip&&marks(t)!==marks(p.text)){notes.push('Τμήμα '+(p.id+1)+': αλλαγή αριθμού/παραπομπής — διατηρήθηκε το αρχικό.');t=p.text;}p.result=t;return t+p.sep;}).join('');done.push(s);cursor++;$('out').value=done.join('');$('progress').style.width=100*cursor/groups.length+'%';status('Τμήμα '+cursor+'/'+groups.length);$('review').textContent=notes.join('\n')||'Δεν εντοπίστηκαν διαφορές στους αριθμούς/παραπομπές που ελέγχθηκαν. Δεν αποτελεί επαλήθευση ακρίβειας.';refresh();}status('Ολοκληρώθηκε. Έλεγξε και εξήγαγε το έγγραφο.');}catch(e){status((e.name==='AbortError'?'Διακοπή':e.message)+' · '+cursor+'/'+groups.length+' · Πάτησε Συνέχεια.');}finally{lock(false);}}
+async function process(){if(busy)return;abort=new AbortController();lock(true);modalState('working');try{while(cursor<groups.length){if(abort.signal.aborted)throw new DOMException('Stopped','AbortError');let g=groups[cursor],active=g.filter(x=>!x.skip),j=active.length?await api({action:'rewrite',style,items:active.map(({id,text})=>({id,text}))},abort.signal):{items:[]};let map=new Map(j.items.map(x=>[x.id,x.text]));if(active.some(p=>!map.get(p.id)))throw Error('Incomplete response');let s=g.map(p=>{let t=p.skip?p.text:map.get(p.id);if(!p.skip&&marks(t)!==marks(p.text)){notes.push('Τμήμα '+(p.id+1)+': αλλαγή αριθμού/παραπομπής — διατηρήθηκε το αρχικό.');t=p.text;}p.result=t;return t+p.sep;}).join('');done.push(s);cursor++;$('out').value=done.join('');$('progress').style.width=100*cursor/groups.length+'%';status('Τμήμα '+cursor+'/'+groups.length);$('review').textContent=notes.join('\n')||'Δεν εντοπίστηκαν διαφορές στους αριθμούς/παραπομπές που ελέγχθηκαν. Δεν αποτελεί επαλήθευση ακρίβειας.';refresh();}status('Ολοκληρώθηκε. Έλεγξε και εξήγαγε το έγγραφο.');modalState('done');}catch(e){status((e.name==='AbortError'?'Διακοπή':e.message)+' · '+cursor+'/'+groups.length+' · Πάτησε Συνέχεια.');modalState('error');}finally{lock(false);}}
 $('run').onclick=()=>{if(!$('source').value.trim())return status('Απαιτείται κείμενο.');reset();style=$('style').value;groups=prepare($('source').value);process();};$('resume').onclick=process;$('stop').onclick=()=>{abort?.abort();engine?.interruptGenerate?.();};
 function download(b,n){let u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);}
 function ready(){if(!$('out').value.trim()){status('Δεν υπάρχει αποτέλεσμα.');return false;}return true;}
@@ -64,3 +64,28 @@ if(text!==$('out').value)throw Error('Το κείμενο άλλαξε. Επαν
 let p=100*total/n;$('scores').textContent='TMR RoBERTa — μέσο score '+segments+' τμημάτων (όχι ποσοστό συγγραφής)\nAI score: '+p.toFixed(1)+'% · Human score: '+(100-p).toFixed(1)+'%\nΠειραματική ταξινόμηση, κυρίως για αγγλικά. Δεν αποτελεί απόδειξη.';
 }catch(e){$('scores').textContent='Μη διαθέσιμο: '+e.message;}finally{$('detect').disabled=false;}};
 refresh();
+let reading=false;
+function modalState(state){
+const d=$('uploadDialog');if(!d.open)return;
+$('modalTitle').textContent=state==='done'?'Your document is ready':state==='error'?'Η επεξεργασία σταμάτησε':'Humanizing your document…';
+$('modalSpinner').hidden=state!=='working';$('modalStop').hidden=state!=='working';$('modalDownload').hidden=state!=='done';$('modalRetry').hidden=state!=='error'||!groups.length||cursor>=groups.length;
+$('modalDownload').textContent=ext==='pdf'?'Save as PDF':ext==='pptx'?'Download PowerPoint':ext==='docx'?'Download Word':'Download TXT';
+}
+const readFile=$('file').onchange;
+$('file').onchange=async()=>{
+if(busy||reading)return;const f=$('file').files[0];if(!f)return;
+reading=true;$('file').disabled=true;
+$('modalName').textContent=f.name;$('modalExt').textContent=f.name.split('.').pop().toUpperCase();$('modalSize').textContent=(f.size/1024).toLocaleString('el-GR',{maximumFractionDigits:1})+' KB · '+new Date(f.lastModified).toLocaleDateString('el-GR');
+$('modalProgress').style.width='0%';$('modalPercent').textContent='0%';$('modalStatus').textContent='Ανάγνωση αρχείου…';
+if(!$('uploadDialog').open)$('uploadDialog').showModal();modalState('working');$('modalStop').disabled=true;
+try{await readFile();if(!$('source').value.trim()){status($('fileInfo').textContent);modalState('error');return;}status('Το αρχείο διαβάστηκε. Προετοιμασία AI…');$('run').click();}catch(e){status(e.message);modalState('error');}finally{reading=false;$('modalStop').disabled=false;if(!busy)$('file').disabled=false;$('file').value='';}
+};
+$('drop').onclick=e=>{if(e.target!==$('file')&&!busy&&!reading)$('file').click();};
+$('drop').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!busy&&!reading){e.preventDefault();$('file').click();}};
+$('drop').ondragover=e=>{e.preventDefault();if(!busy&&!reading)$('drop').classList.add('drag');};
+$('drop').ondragleave=()=>$('drop').classList.remove('drag');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('drag');if(busy||reading||!e.dataTransfer.files.length)return;const dt=new DataTransfer();dt.items.add(e.dataTransfer.files[0]);$('file').files=dt.files;$('file').onchange();};
+$('modalClose').onclick=()=>{if(!reading&&!busy)$('uploadDialog').close();else status('Χρησιμοποίησε Διακοπή πριν κλείσεις.');};
+$('uploadDialog').addEventListener('cancel',e=>{if(reading||busy)e.preventDefault();});
+$('modalStop').onclick=()=>$('stop').click();$('modalRetry').onclick=()=>$('resume').click();
+$('modalDownload').onclick=()=>{if(busy||cursor!==groups.length)return;$('uploadDialog').close();if(ext==='pdf')$('pdf').click();else if((ext==='docx'||ext==='pptx')&&!$('original').disabled)$('original').click();else if(ext==='docx')$('docx').click();else if(ext==='pptx')status('Η αρχική εξαγωγή PPTX δεν είναι διαθέσιμη. Εξήγαγε ως Word ή TXT.');else $('txt').click();};
